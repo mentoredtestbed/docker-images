@@ -17,7 +17,7 @@ else
 fi
 
 if [ -z "$MENTORED_MTU" ]; then
-    MENTORED_MTU=1000
+    MENTORED_MTU=1280
 fi
 
 # Executed pre-command if specified
