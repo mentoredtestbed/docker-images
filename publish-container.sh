@@ -22,6 +22,7 @@ build_single() {
     FULL_CONTAINER_IMAGE_URL="$REPO$1:$TAG"
     echo "Building $FULL_CONTAINER_IMAGE_URL"
     docker buildx build                                     \
+                      --pull                               \
                       --build-arg BASE_REPO=$REPO           \
                       --build-arg BASE_IMAGE=mentored-base  \
                       --build-arg BASE_IMAGE_TAG=$TAG       \
