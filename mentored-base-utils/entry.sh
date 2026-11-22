@@ -7,6 +7,35 @@ TIME_WAIT_START="${TIME_WAIT_START:-0}"
 INGRESS_KBS="${INGRESS_KBS:-99999999}"
 EGRESS_KBS="${EGRESS_KBS:-99999999}"
 ADD_SERVER_IP_TO_COMMAND="${ADD_SERVER_IP_TO_COMMAND:-no}"
+PRE_CMD_PID=""
+COMMAND_PID=""
+STOP_WATCHER_PID=""
+
+stop_runtime_processes() {
+    if [ -n "$COMMAND_PID" ] && kill -0 "$COMMAND_PID" 2>/dev/null; then
+        kill -TERM "$COMMAND_PID" 2>/dev/null || true
+    fi
+    if [ -n "$PRE_CMD_PID" ] && kill -0 "$PRE_CMD_PID" 2>/dev/null; then
+        kill -TERM "$PRE_CMD_PID" 2>/dev/null || true
+    fi
+    if [ -f /var/run/dumpcap.pid ]; then
+        DUMPCAP_PID="$(cat /var/run/dumpcap.pid 2>/dev/null || true)"
+        if [ -n "$DUMPCAP_PID" ] && kill -0 "$DUMPCAP_PID" 2>/dev/null; then
+            kill -TERM "$DUMPCAP_PID" 2>/dev/null || true
+        fi
+        rm -f /var/run/dumpcap.pid
+    fi
+}
+
+trap stop_runtime_processes TERM INT
+
+watch_for_stop() {
+    while [ ! -f /MENTORED_STOP ]; do
+        sleep 1
+    done
+    echo "MENTORED_STOP detected; stopping experiment processes and packet capture"
+    stop_runtime_processes
+}
 
 if [ -z "$SERVER_NA_NAME" ]; then
     echo "SERVER_NA_NAME is not set, defaulting to na-server for compatibility"
@@ -24,12 +53,18 @@ fi
 if [ -n "$MENTORED_PRE_CMD" ]; then
     echo "MENTORED_PRE_CMD is set, executing it in the background"
     eval "$MENTORED_PRE_CMD" &
+    PRE_CMD_PID=$!
 fi
 
 # 1. Modular Packet Capture Trigger
 if [ "${ENABLE_CAPTURE:-false}" = "true" ]; then
     /usr/local/bin/start-capture.sh
 fi
+
+# Stop markers may be written while pods are warming up, so start watching
+# before topology setup and command execution.
+watch_for_stop &
+STOP_WATCHER_PID=$!
 
 # 2. Modular Firewall / IPTables Logging Trigger
 if [ "${ENABLE_IPTABLES_LOGGING:-false}" = "true" ]; then
@@ -118,6 +153,12 @@ done
 
 sleep $TIME_WAIT_START
 
+if [ -f /MENTORED_STOP ]; then
+    stop_runtime_processes
+    echo "Experiment was stopped before command execution; keeping pod alive for collection"
+    sleep infinity
+fi
+
 CMD_SUFFIX=$SERVER_NA_NAME
 if [ "$ADD_SERVER_IP_TO_COMMAND" == "no" ]; then
     CMD_SUFFIX=""
@@ -126,9 +167,22 @@ fi
 if [ "$TIMEOUT_CMD" -gt 0 ]; then
     CMD="$@ $CMD_SUFFIX"
     echo "$CMD"
-    timeout $TIMEOUT_CMD $CMD
+    timeout "$TIMEOUT_CMD" bash -c "$CMD" &
+    COMMAND_PID=$!
 else
-    eval "$@ $CMD_SUFFIX"
+    eval "$@ $CMD_SUFFIX" &
+    COMMAND_PID=$!
+fi
+
+wait "$COMMAND_PID" || true
+stop_runtime_processes
+if [ -n "$STOP_WATCHER_PID" ] && kill -0 "$STOP_WATCHER_PID" 2>/dev/null; then
+    kill "$STOP_WATCHER_PID" 2>/dev/null || true
+fi
+
+if [ -f /MENTORED_STOP ]; then
+    echo "Experiment stopped; keeping pod alive after process cleanup"
+    sleep infinity
 fi
 
 if [ -z "$KILL_POD_AFTER_COMMAND" ] || [ "$KILL_POD_AFTER_COMMAND" == "false" ]; then
