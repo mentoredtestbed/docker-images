@@ -164,13 +164,22 @@ if [ "$ADD_SERVER_IP_TO_COMMAND" == "no" ]; then
     CMD_SUFFIX=""
 fi
 
+COMMAND_ARGS=("$@")
+if [ -n "$CMD_SUFFIX" ]; then
+    COMMAND_ARGS+=("$CMD_SUFFIX")
+fi
+
 if [ "$TIMEOUT_CMD" -gt 0 ]; then
-    CMD="$@ $CMD_SUFFIX"
-    echo "$CMD"
-    timeout "$TIMEOUT_CMD" bash -c "$CMD" &
+    printf 'Executing with timeout:'
+    printf ' %q' "${COMMAND_ARGS[@]}"
+    printf '\n'
+    timeout "$TIMEOUT_CMD" "${COMMAND_ARGS[@]}" &
     COMMAND_PID=$!
 else
-    eval "$@ $CMD_SUFFIX" &
+    printf 'Executing:'
+    printf ' %q' "${COMMAND_ARGS[@]}"
+    printf '\n'
+    "${COMMAND_ARGS[@]}" &
     COMMAND_PID=$!
 fi
 
