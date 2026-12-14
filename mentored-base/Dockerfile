@@ -13,6 +13,7 @@ RUN apt -qq -y update && \
     frr \
     frr-pythontools \
     gawk \
+    iptables \
     iperf3 \
     iproute2 \
     iputils-arping \
