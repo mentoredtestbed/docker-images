@@ -6,6 +6,7 @@ FROM $BASE_REPO$BASE_IMAGE:$BASE_IMAGE_TAG
 
 # Copy entry.sh to root
 COPY ./entry.sh /
+RUN bash -n /entry.sh
 
 # Copy all binaries and utilities to /usr/local/bin/
 COPY ./utils/bin/* /usr/local/bin/

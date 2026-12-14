@@ -165,7 +165,14 @@ if [ "$ADD_SERVER_IP_TO_COMMAND" == "no" ]; then
 fi
 
 COMMAND_ARGS=("$@")
-if [ -n "$CMD_SUFFIX" ]; then
+if [ "$#" -eq 1 ] && [[ "$1" == *[[:space:]]* ]]; then
+    echo "Single shell-form command argument detected; executing it through /bin/bash"
+    if [ -n "$CMD_SUFFIX" ]; then
+        COMMAND_ARGS=(/bin/bash -lc "$1 $CMD_SUFFIX")
+    else
+        COMMAND_ARGS=(/bin/bash -lc "$1")
+    fi
+elif [ -n "$CMD_SUFFIX" ]; then
     COMMAND_ARGS+=("$CMD_SUFFIX")
 fi
 
