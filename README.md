@@ -92,3 +92,11 @@ docker buildx ls
 ### Speeding up builds during development
 
 You can ommit the `--enable-aarch64` argumment to skip building AArch64 images.
+
+## Test experiment stop handling
+
+Run `bash mentored-base-utils/test-entry-stop.sh` with Podman and the
+`ghcr.io/khalilsantana/mentored-base-utils:latest` image available locally.
+Pass another base-utils image as the first argument if needed. The test checks
+that a stop signal terminates the experiment command while preserving the
+container for artifact collection, including when stop arrives before readiness.

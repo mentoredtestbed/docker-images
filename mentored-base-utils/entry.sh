@@ -27,19 +27,23 @@ stop_runtime_processes() {
     fi
 }
 
-trap stop_runtime_processes TERM INT
+trap stop_runtime_processes TERM INT USR1
 
 watch_for_stop() {
     while [ ! -f /MENTORED_STOP ]; do
         sleep 1
     done
     echo "MENTORED_STOP detected; stopping experiment processes and packet capture"
-    stop_runtime_processes
+    kill -USR1 "$$"
 }
 
+SERVER_NA_FLAGS=()
 if [ -z "$SERVER_NA_NAME" ]; then
     echo "SERVER_NA_NAME is not set, defaulting to na-server for compatibility"
     SERVER_NA_NAME="na-server"
+    if [ "$ADD_SERVER_IP_TO_COMMAND" = "no" ]; then
+        SERVER_NA_FLAGS=(--optional)
+    fi
 else
     SERVER_NA_NAME="${SERVER_NA_NAME}"
     echo "SERVER_NA_NAME is set to $SERVER_NA_NAME"
@@ -74,9 +78,14 @@ fi
 # ==============================================================================
 # STEP 1: WAIT FOR ALL PODS TO BE READY
 # ==============================================================================
-while [ ! -f /MENTORED_READY ]; do
+while [ ! -f /MENTORED_READY ] && [ ! -f /MENTORED_STOP ]; do
     sleep 1
 done
+if [ -f /MENTORED_STOP ]; then
+    stop_runtime_processes
+    echo "Experiment was stopped before readiness; keeping pod alive for collection"
+    sleep infinity
+fi
 sync
 sleep 1
 
@@ -91,7 +100,7 @@ cp /MENTORED_READY /app/results/MENTORED_READY
 # ==============================================================================
 if [[ -f "/MENTORED_IP_LIST.json" ]]
 then
-    python3 /usr/local/bin/create_env_from_mentored_ip_list.py /MENTORED_IP_LIST.json $SERVER_NA_NAME $MENTORED_EXP_IFNAME SERVER /MENTORED_ENV.source
+    python3 /usr/local/bin/create_env_from_mentored_ip_list.py /MENTORED_IP_LIST.json "$SERVER_NA_NAME" "$MENTORED_EXP_IFNAME" SERVER /MENTORED_ENV.source "${SERVER_NA_FLAGS[@]}"
     /usr/local/bin/setup_etc_hosts.py
 
     if [ ! -f /MENTORED_ENV.source ]; then
@@ -190,8 +199,12 @@ else
     COMMAND_PID=$!
 fi
 
+if [ -f /MENTORED_STOP ]; then
+    stop_runtime_processes
+fi
 wait "$COMMAND_PID" || true
 stop_runtime_processes
+wait "$COMMAND_PID" 2>/dev/null || true
 if [ -n "$STOP_WATCHER_PID" ] && kill -0 "$STOP_WATCHER_PID" 2>/dev/null; then
     kill "$STOP_WATCHER_PID" 2>/dev/null || true
 fi

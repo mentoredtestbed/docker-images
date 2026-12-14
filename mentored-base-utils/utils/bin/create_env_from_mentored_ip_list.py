@@ -11,6 +11,10 @@ source_fname = sys.argv[5]
 with open(json_file_path, 'r') as j:
   ip_list = json.loads(j.read())
 
+if server_na_name not in ip_list and sys.argv[6:] == ['--optional']:
+  print(f'Optional server actor {server_na_name} not found; skipping SERVER setup', file=sys.stderr)
+  sys.exit(0)
+
 server_ip = None
 
 # Assume only 1 server
